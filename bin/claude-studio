@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# claude-studio — open Claude Studio on a project folder
+# Usage: claude . OR claude /path/to/project
+#
+# Add to your shell profile:
+#   export PATH="$PATH:/path/to/claude-studio/bin"
+
+CLAUDE_STUDIO_APP="${CLAUDE_STUDIO_APP:-}"
+PROJECT_PATH="${1:-.}"
+PROJECT_PATH="$(cd "$PROJECT_PATH" && pwd)"
+
+# Try to find Claude Studio
+if [ -z "$CLAUDE_STUDIO_APP" ]; then
+  if [ -f "/Applications/Claude Studio.app/Contents/MacOS/Claude Studio" ]; then
+    CLAUDE_STUDIO_APP="/Applications/Claude Studio.app/Contents/MacOS/Claude Studio"
+  elif [ -f "$HOME/.local/share/claude-studio/claude-studio" ]; then
+    CLAUDE_STUDIO_APP="$HOME/.local/share/claude-studio/claude-studio"
+  elif command -v claude-studio-bin &>/dev/null; then
+    CLAUDE_STUDIO_APP="claude-studio-bin"
+  fi
+fi
+
+if [ -z "$CLAUDE_STUDIO_APP" ]; then
+  echo "Claude Studio not found. Set CLAUDE_STUDIO_APP env var or install it."
+  exit 1
+fi
+
+# Check if already running — send path via socket
+SOCKET_FILE="/tmp/claude-studio.sock"
+if [ -S "$SOCKET_FILE" ]; then
+  echo "$PROJECT_PATH" | nc -U "$SOCKET_FILE" 2>/dev/null && exit 0
+fi
+
+# Launch fresh
+exec "$CLAUDE_STUDIO_APP" "$PROJECT_PATH"

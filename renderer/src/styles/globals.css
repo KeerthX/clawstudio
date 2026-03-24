@@ -1,0 +1,80 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: #181818;
+  color: #e0e0e0;
+  font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #444;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Selection */
+::selection {
+  background: rgba(249, 115, 22, 0.3);
+}
+
+/* Textarea */
+textarea {
+  resize: none;
+  outline: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+/* Smooth transitions */
+.transition-all {
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+@layer components {
+  .panel-label {
+    @apply text-[11px] font-medium text-studio-muted uppercase tracking-wider;
+  }
+
+  .card {
+    @apply bg-studio-surface border border-studio-border rounded-md;
+  }
+
+  .btn-pill {
+    @apply flex items-center gap-1.5 px-3 h-[30px] rounded-lg bg-studio-bg border border-studio-border-input text-studio-dim text-[12px] cursor-pointer hover:border-studio-orange hover:text-studio-orange transition-colors;
+  }
+
+  .icon-btn {
+    @apply flex items-center justify-center rounded cursor-pointer text-studio-muted hover:text-studio-text hover:bg-white/5 transition-colors;
+  }
+}

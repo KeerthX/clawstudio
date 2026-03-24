@@ -1,0 +1,32 @@
+{
+  "name": "claude-studio",
+  "version": "0.1.0",
+  "description": "A desktop GUI for Claude Code",
+  "main": "main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "dev:renderer": "vite",
+    "dev": "concurrently -k -n UI,APP \"vite\" \"wait-on http://localhost:5173 && set ELECTRON_DEV=true && electron .\"",
+    "electron": "set ELECTRON_DEV=true && electron .",
+    "build": "vite build",
+    "package": "npm run build && electron-builder"
+  },
+  "dependencies": {
+    "chokidar": "^3.6.0",
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.0.1",
+    "cross-env": "^7.0.3",
+    "electron": "^32.1.2",
+    "electron-builder": "^25.1.7",
+    "postcss": "^8.4.47",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.13",
+    "vite": "^5.4.8",
+    "wait-on": "^8.0.1"
+  }
+}

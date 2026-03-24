@@ -1,0 +1,303 @@
+◆
+CLAUDE STUDIO
+Product Requirements Document
+Version 1.0  ·  Confidential
+A desktop application that wraps Claude Code in a visual IDE — giving non-developers a VS Code-like experience and giving developers a supercharged GUI with file tree, persistent memory, multi-threaded conversations, and live terminal output. Install Claude Code. Install Claude Studio. That's it.
+1. What Is Claude Studio?
+Claude Code is a powerful AI coding tool — but it lives entirely in the terminal. To use it well, you need to know command-line basics, understand file paths, manage context yourself, and remember it has no memory between sessions. Most people who would benefit most from AI coding help are locked out by these barriers.
+Claude Studio solves this. It is a desktop application — like VS Code, but built entirely around Claude. The terminal is optional. Everything Claude Code can do is surfaced through a proper visual interface.
+The core promise
+Install Claude Code. Install Claude Studio. Open your project folder. Start talking to Claude. Everything else is automatic.
+For someone who knows the command line, typing claude . in any folder opens Claude Studio on that project automatically — no extra setup, no separate launch.
+2. Who Is It For?
+Non-developers
+Designers, product managers, marketers, founders — anyone who wants AI help with code but finds the terminal intimidating. They should be able to open a project, describe what they want in plain English, and watch it happen.
+Developers
+Engineers who already use Claude Code daily but want better tooling: visual file tracking, persistent memory across sessions, branched conversations for separate features, and a live diff view before changes land.
+3. The Problems We're Solving
+No visual interface — Claude Code is terminal-only. Non-developers are excluded entirely.
+No memory — every session starts from zero. You re-explain your stack, preferences, and patterns every time.
+No file visibility — you cannot see what files exist, which ones Claude changed, or browse the project structure.
+No conversation threads — one long chat for everything. You can't separate "fix this bug" from "plan this feature".
+No output panel — terminal output from commands Claude runs is interleaved with conversation text.
+No context awareness — Claude doesn't automatically know what file you're looking at or what changed recently.
+No diff review — Claude makes changes and they land directly. No preview, no approval step.
+4. Solution Overview
+Claude Studio is an Electron desktop application. Electron lets us build a desktop app using web technologies (HTML, CSS, JavaScript) — the same approach used by VS Code, Slack, Figma, and Notion's desktop app. It runs natively on Mac, Windows, and Linux.
+The application has three major layers working together:
+The Shell
+The Electron desktop window. This is what the user sees and interacts with — the file tree, chat interface, memory panel, terminal output, and diff viewer.
+The Bridge
+A Node.js process that runs in the background. It launches Claude Code as a subprocess, pipes messages back and forth, watches the filesystem for changes, and manages the local database.
+The Brain
+Claude Code itself — running exactly as it normally would, just connected to the GUI instead of a raw terminal. All of Claude's actual AI capability comes from here.
+5. Architecture — How It Actually Works
+5.1 The Tech Stack
+Here is every technology used and why:
+Technology
+What It Is
+Why We Use It
+Electron
+Desktop app framework
+Lets us build a native desktop app with web tech. Same as VS Code, Slack, Figma desktop.
+React
+UI framework
+Builds the visual interface — file tree, chat bubbles, panels. Component-based, fast updates.
+Node.js
+Runtime / backend
+Runs the bridge process, spawns Claude Code, manages files and database.
+SQLite
+Local database
+Stores memory, chat history, and project metadata — locally on the user's machine, no server needed.
+Chokidar
+File watcher
+Watches the project folder for changes and updates the file tree in real time.
+xterm.js
+Terminal emulator
+Renders the embedded terminal panel inside the app.
+Monaco Editor
+Code editor
+The same editor that powers VS Code — for viewing files and diffs inside the app.
+electron-store
+Settings storage
+Persists user preferences (theme, window size, etc.) between app launches.
+5.2 How Data Flows
+When you type a message and hit send, here is the exact sequence of events:
+Step 1: User types message
+You type in the chat input and press send (or Enter).
+Step 2: React sends to main process
+The message travels from the UI layer (React) to Electron's main process via IPC (inter-process communication — Electron's built-in messaging system).
+Step 3: Node.js builds context
+The bridge looks up the active project in SQLite, fetches relevant memories for this project, and prepends the current file context.
+Step 4: Claude Code receives input
+The bridge writes the enriched message into Claude Code's stdin (its input pipe) — exactly as if you typed it in a terminal.
+Step 5: Claude Code streams response
+Claude Code writes its response to stdout (output pipe). The bridge reads this character by character as it streams.
+Step 6: Bridge parses the stream
+As text comes in, the bridge looks for patterns: file operations (created, modified, deleted), tool calls (bash commands), and plain text. Each gets tagged.
+Step 7: UI updates in real time
+Tagged events are sent back to the React UI via IPC. File action cards appear for file changes, terminal output goes to the terminal panel, text streams into the chat bubble.
+Step 8: Filesystem changes detected
+Chokidar detects any actual file changes on disk and refreshes the file tree to reflect them.
+Step 9: Saved to SQLite
+The full conversation turn is saved to the database for history, and any new facts Claude learned are stored as memories.
+5.3 The Memory System
+Memory is one of the biggest missing pieces in Claude Code today. Here is how Claude Studio implements it:
+How memory works
+Every project has its own memory namespace in SQLite. When you open a project, all memories for that path are loaded and injected at the top of every message Claude receives — invisibly. Claude always knows your stack, your preferences, and your patterns without you having to repeat yourself.
+There are three types of memory:
+Project memory: Facts about this specific codebase — the framework, database, auth system, API patterns, naming conventions.
+User memory: Your personal preferences across all projects — preferred language, code style, how verbose you want explanations.
+Session notes: Temporary context for the current work session — what you were trying to do, what you tried, what broke.
+Memories can be created in three ways: Claude identifies something worth remembering and adds it automatically, you explicitly tell Claude to remember something, or you manually add/edit memories in the Memory panel.
+6. Full Feature List
+Features are organized by phase (what gets built when) and priority (P0 = must have, P1 = should have, P2 = nice to have).
+Feature
+Description
+Phase
+Priority
+Project opener
+Drag a folder in or use File > Open. The entire project is indexed and the file tree populates.
+Phase 1
+P0
+File tree
+Left sidebar showing all files and folders. Click any file to give Claude its context. Folders expand/collapse.
+Phase 1
+P0
+Chat interface
+Main conversation area with streaming responses, user/Claude bubbles, and timestamps.
+Phase 1
+P0
+claude . launcher
+Shell alias/binary so typing claude . in any terminal opens Claude Studio on that folder.
+Phase 1
+P0
+File action cards
+When Claude creates, modifies, or deletes a file, a visual card appears in the chat showing exactly what happened.
+Phase 1
+P0
+Terminal panel
+Live output from any commands Claude runs, shown in a separate panel with xterm.js.
+Phase 1
+P0
+Project memory
+Persistent facts about each project stored in SQLite, injected into every message.
+Phase 1
+P0
+Session history
+All past conversations per project, searchable, resumable.
+Phase 1
+P0
+Conversation threads
+Create separate named chats within a project — one for the bug fix, one for the new feature.
+Phase 2
+P1
+Diff viewer
+Monaco editor showing exactly what changed in each file before/after Claude's edits.
+Phase 2
+P1
+Memory panel
+Visual list of all memories for the current project. Add, edit, or delete them manually.
+Phase 2
+P1
+Token usage bar
+Shows how much of Claude's context window is used, with a visual progress bar.
+Phase 2
+P1
+File context pin
+Click a file in the tree to pin it as active context — Claude will always know you're looking at it.
+Phase 2
+P1
+Slash commands
+/ in the chat opens a command palette: /new-thread, /clear, /memory, /files, /run.
+Phase 2
+P1
+Web search toggle
+Enable/disable web search for Claude per-conversation.
+Phase 2
+P1
+Dark/light mode
+Full theme support with system preference detection.
+Phase 2
+P1
+Image attach
+Drag screenshots or mockups into the chat for Claude to reference.
+Phase 3
+P2
+Multi-project sidebar
+Pin multiple projects and switch between them without reopening.
+Phase 3
+P2
+Approval mode
+Claude proposes file changes, you approve or reject each one before they land.
+Phase 3
+P2
+Settings UI
+Visual settings panel for Claude Code options — model, temperature, allowed tools, etc.
+Phase 3
+P2
+Export chat
+Export any conversation thread as Markdown or PDF.
+Phase 3
+P2
+MCP server manager
+GUI for adding and managing MCP (tool) servers without editing config files.
+Phase 3
+P2
+7. Project Folder Structure
+This is the exact folder layout for the Claude Studio codebase itself:
+claude-studio/
+├── main/                    ← Electron main process (Node.js)
+│   ├── index.js             ← App entry point, window creation
+│   ├── bridge.js            ← Spawns Claude Code, pipes I/O
+│   ├── parser.js            ← Parses Claude's output stream
+│   ├── memory.js            ← SQLite memory operations
+│   ├── watcher.js           ← Chokidar file system watcher
+│   └── ipc.js               ← IPC handlers (main ↔ renderer)
+├── renderer/                ← React UI (runs in Electron window)
+│   ├── App.jsx              ← Root component, layout
+│   ├── components/
+│   │   ├── TitleBar.jsx     ← Traffic lights, project name, status
+│   │   ├── FileTree.jsx     ← Left sidebar file browser
+│   │   ├── MemoryPanel.jsx  ← Memory chips and editor
+│   │   ├── ChatArea.jsx     ← Message list + streaming
+│   │   ├── TabBar.jsx       ← Conversation thread tabs
+│   │   ├── Message.jsx      ← Single message bubble
+│   │   ├── FileCard.jsx     ← File action card in chat
+│   │   ├── InputBar.jsx     ← Text input + controls
+│   │   ├── TerminalPanel.jsx← xterm.js terminal output
+│   │   ├── DiffViewer.jsx   ← Monaco diff editor
+│   │   └── ContextPanel.jsx ← Right panel: tokens, stats
+│   ├── hooks/
+│   │   ├── useProject.js    ← Project state + file tree
+│   │   ├── useChat.js       ← Message state + streaming
+│   │   └── useMemory.js     ← Memory CRUD operations
+│   └── styles/
+│       └── globals.css      ← CSS variables, base styles
+├── shared/                  ← Code shared between main + renderer
+│   ├── constants.js         ← IPC channel names, limits
+│   └── types.js             ← Shared data shapes
+├── db/
+│   └── schema.sql           ← SQLite table definitions
+├── bin/
+│   └── claude-studio        ← The 'claude .' shell script
+├── assets/                  ← Icons, splash screen
+├── package.json
+└── electron-builder.json    ← Build config for Mac/Win/Linux
+8. Database Schema (SQLite)
+Everything is stored locally in a single SQLite file at ~/Library/Application Support/ClaudeStudio/data.db on Mac (equivalent paths on Windows/Linux). No cloud, no account, no server.
+Tables
+projects — one row per project folder. Stores path, name, last opened date, and settings.
+conversations — one row per thread. Linked to a project. Has a name, creation date, and model settings.
+messages — one row per message. Linked to a conversation. Stores role (user/assistant), content, timestamp, and parsed file actions.
+memories — one row per memory. Linked to a project. Has type (project/user/session), content, and confidence score.
+file_actions — log of every file Claude created, modified, or deleted. Linked to a message.
+settings — key/value store for user preferences.
+9. The claude . Flow
+This is one of the most important user experiences in the product. When a developer types claude . in their terminal:
+The shell alias (installed during Claude Studio setup) intercepts the command.
+It checks if Claude Studio is already running.
+If yes: it sends the current directory path to the running app via a local socket. The app opens that project in a new tab or switches to it if already open.
+If no: it launches Claude Studio with the current directory as a launch argument. The app opens directly to that project.
+The app loads the file tree, fetches project memories from SQLite, and opens a new or resumed conversation — all in under 2 seconds.
+Developer experience goal
+The entire flow from typing claude . to having an active Claude conversation on that project should take under 3 seconds on any modern machine.
+10. Parsing Claude's Output
+This is the most technically interesting part of the bridge. Claude Code's output is a raw text stream — but it contains structured patterns we can detect and parse into rich UI events.
+Patterns we detect
+File creation: Created file: src/components/Button.tsx → show a green 'Created' card in chat
+File modification: Updated src/App.tsx → show a blue 'Modified' card, capture the before/after for diff
+Bash commands: $ npm install → route output to the terminal panel, not the chat
+Error output: Detect stderr patterns → highlight in red in terminal panel
+Thinking/tool use: Claude's internal reasoning steps → show a subtle 'thinking' indicator
+Plain text: Everything else → stream into the chat bubble as normal
+11. Build Phases & Milestones
+The project is broken into three phases. Each phase produces a working, usable product — we never have a state where nothing works.
+Phase
+Duration
+Goal
+Deliverable
+Phase 1
+4–6 weeks
+Working MVP: open a project, chat with Claude, see file changes
+Electron app with file tree, basic chat, file action cards, terminal panel, claude . alias, SQLite for history
+Phase 2
+4–5 weeks
+Full-featured product: memory, threads, diff viewer, context panel
+Memory panel, conversation threads, diff view, token counter, slash commands, file context pin
+Phase 3
+3–4 weeks
+Polish and power features
+Image attach, multi-project, approval mode, settings UI, MCP manager, auto-updater, installers for all platforms
+12. What We Are Not Building
+Scope control is as important as scope definition. These things are explicitly out of scope:
+Out of scope
+A cloud sync system or account backend. A code editor with syntax highlighting and editing (use VS Code for that — we show diffs but not a full editor). A replacement for Claude Code itself (we wrap it, we don't rebuild it). A web app or browser extension. Any mobile version.
+13. Install Experience
+The install should be as simple as possible. Target experience:
+Download ClaudeStudio.dmg (Mac) / ClaudeStudio-Setup.exe (Windows) / ClaudeStudio.AppImage (Linux)
+Open it and drag to Applications (Mac) or run the installer
+On first launch: Claude Studio checks if Claude Code is installed. If not, it walks you through installing it — one command, copy-pasted for you
+Claude Studio sets up the claude . alias automatically and asks for permission to modify your shell profile (.zshrc / .bashrc)
+Open a project and start chatting
+Total time from download to first conversation: under 5 minutes, assuming Claude Code is already installed.
+14. Success Metrics
+Time to first message: Under 60 seconds from app open to having sent a message to Claude
+Retention: Users open the app at least 3 times per week
+Memory saves: Average 5+ memories stored per project within first week
+Thread usage: 50%+ of active users create at least one named thread
+claude . usage: Developer users open 80%+ of their sessions via the CLI shortcut
+NPS: Net Promoter Score above 50 within 3 months of launch
+15. Open Questions
+These are decisions we need to make before or during Phase 1:
+Distribution: App Store vs direct download? App Store has restrictions on spawning subprocesses, which may conflict with how we launch Claude Code.
+Auto-update: electron-updater is the standard choice. We need a release server — GitHub Releases is the simplest option.
+Telemetry: Do we collect usage analytics? If so, what, and how do we make it opt-in and transparent?
+Authentication: Claude Code uses Anthropic auth — does Claude Studio need its own? Likely no, but worth confirming.
+Windows parity: The claude . alias works differently on Windows (no .bashrc). We need a PowerShell/cmd equivalent or an Explorer context menu integration.
+File watching limits: Very large projects (100k+ files) may cause performance issues with Chokidar. We need a file count limit or smarter watching.
+Claude Studio · PRD v1.0 · Confidential — for internal use only
+
+
+
+claude --resume b09d3938-40ed-479c-9b2d-1863201c70a6
