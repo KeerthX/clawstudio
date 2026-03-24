@@ -131,8 +131,24 @@ function setupIPC(win) {
     // Inject memories as context prefix
     const memories = db.getMemories(activeProject.id)
     const prefix = buildContextPrefix(memories, null)
-    const enrichedMessage = prefix ? prefix + message : message
 
+    // Resolve @file references — read file contents and inject
+    let resolvedMessage = message
+    const atRefs = message.match(/@([^\s\n]+)/g) || []
+    for (const ref of atRefs) {
+      const relPath = ref.slice(1)
+      const absPath = path.join(activeProject.path, relPath)
+      try {
+        const fs = require('fs')
+        const content = fs.readFileSync(absPath, 'utf8')
+        const fileBlock = `\n\n--- File: ${relPath} ---\n${content}\n--- End of ${relPath} ---\n`
+        resolvedMessage = resolvedMessage.replace(ref, fileBlock)
+      } catch {
+        // File not found — leave as-is
+      }
+    }
+
+    const enrichedMessage = prefix ? prefix + resolvedMessage : resolvedMessage
     bridge.send(enrichedMessage, conversationId)
     return { ok: true }
   })

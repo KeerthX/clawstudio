@@ -7,18 +7,25 @@ class ClaudeBridge extends EventEmitter {
     super()
     this.projectPath = projectPath
     this.currentProcess = null
+    this.sessionId = null // persists between messages for conversation context
   }
 
   send(message, conversationId) {
     this.stop()
 
-    // --output-format text = streams tokens live as Claude generates them
-    // --dangerously-skip-permissions = no "approve file write" blocking prompts
-    this.currentProcess = spawn('claude', [
+    const args = [
       '--print',
-      '--output-format', 'text',
+      '--output-format', 'stream-json',
+      '--verbose',
       '--dangerously-skip-permissions',
-    ], {
+    ]
+
+    // Resume previous session so Claude remembers the full conversation
+    if (this.sessionId) {
+      args.push('--resume', this.sessionId)
+    }
+
+    this.currentProcess = spawn('claude', args, {
       cwd: this.projectPath,
       env: { ...process.env },
       shell: true,
@@ -26,27 +33,21 @@ class ClaudeBridge extends EventEmitter {
       stdio: ['pipe', 'pipe', 'pipe'],
     })
 
-    // Write message to stdin and close
     this.currentProcess.stdin.write(message, 'utf8')
     this.currentProcess.stdin.end()
 
     this.currentProcess.stdout.setEncoding('utf8')
     this.currentProcess.stderr.setEncoding('utf8')
 
+    let buffer = ''
+
     this.currentProcess.stdout.on('data', (data) => {
-      const text = data.toString()
-      if (!text) return
-
-      // Scan lines for file action patterns (Created X, Modified X, etc.)
-      for (const line of text.split('\n')) {
-        const parsed = parseChunk(line)
-        if (parsed.type !== 'text') {
-          this.emit('chunk', { conversationId, ...parsed })
-        }
+      buffer += data
+      const lines = buffer.split('\n')
+      buffer = lines.pop()
+      for (const line of lines) {
+        if (line.trim()) this._handleLine(line.trim(), conversationId)
       }
-
-      // Always emit the raw text for display
-      this.emit('chunk', { conversationId, type: 'text', text })
     })
 
     this.currentProcess.stderr.on('data', (data) => {
@@ -55,6 +56,8 @@ class ClaudeBridge extends EventEmitter {
     })
 
     this.currentProcess.on('exit', () => {
+      if (buffer.trim()) this._handleLine(buffer.trim(), conversationId)
+      buffer = ''
       this.currentProcess = null
       this.emit('end', { conversationId })
     })
@@ -66,15 +69,56 @@ class ClaudeBridge extends EventEmitter {
     })
   }
 
+  _handleLine(line, conversationId) {
+    let event
+    try { event = JSON.parse(line) } catch { return }
+
+    switch (event.type) {
+      case 'system':
+        // Save session ID on first message (no --resume yet)
+        if (event.session_id && !this.sessionId) {
+          this.sessionId = event.session_id
+        }
+        break
+
+      case 'assistant': {
+        const blocks = event.message?.content || []
+        for (const block of blocks) {
+          if (block.type === 'text' && block.text) {
+            this.emit('chunk', { conversationId, type: 'text', text: block.text })
+          }
+          if (block.type === 'tool_use') {
+            this.emit('tool_use', { conversationId, id: block.id, name: block.name, input: block.input || {} })
+          }
+        }
+        break
+      }
+
+      case 'content_block_delta':
+        if (event.delta?.type === 'text_delta' && event.delta.text) {
+          this.emit('chunk', { conversationId, type: 'text', text: event.delta.text })
+        }
+        break
+
+      case 'result':
+        // Save session ID for future --resume calls
+        if (event.session_id) this.sessionId = event.session_id
+        break
+
+      default:
+        break
+    }
+  }
+
+  resetSession() {
+    this.sessionId = null
+  }
+
   stop() {
     if (this.currentProcess) {
       this.currentProcess.kill()
       this.currentProcess = null
     }
-  }
-
-  isRunning() {
-    return this.currentProcess !== null
   }
 }
 

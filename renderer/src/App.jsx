@@ -78,15 +78,14 @@ export default function App() {
           <ChatArea
             messages={messages}
             isStreaming={isStreaming}
-            terminalLines={terminalLines}
+            onSend={(msg) => sendMessage(msg)}
           />
           <InputBar
             onSend={(msg) => sendMessage(msg)}
             onStop={stopMessage}
             isStreaming={isStreaming}
             disabled={!activeConversationId}
-            tokenCount={tokenCount}
-            conversationId={activeConversationId}
+            fileTree={fileTree}
           />
         </main>
 
