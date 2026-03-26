@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Chat / Bridge
   sendMessage: (conversationId, message) => ipcRenderer.invoke('chat:send', { conversationId, message }),
   stopGeneration: (conversationId) => ipcRenderer.invoke('chat:stop', conversationId),
+  resetSession: (conversationId) => ipcRenderer.invoke('chat:resetSession', conversationId),
 
   // Conversations
   getConversations: (projectId) => ipcRenderer.invoke('conversations:list', projectId),

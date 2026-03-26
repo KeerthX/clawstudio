@@ -138,5 +138,15 @@ export function useChat(conversationId, project) {
     textBufferRef.current = ''
   }, [conversationId])
 
-  return { messages, sendMessage, stopMessage, isStreaming, terminalLines, lastCommand, activeFile }
+  const clearMessages = useCallback(() => {
+    setMessages([])
+    setTerminalLines([])
+  }, [])
+
+  const resetSession = useCallback(async () => {
+    if (!conversationId) return
+    await window.electronAPI?.resetSession(conversationId)
+  }, [conversationId])
+
+  return { messages, sendMessage, stopMessage, clearMessages, resetSession, isStreaming, terminalLines, lastCommand, activeFile }
 }

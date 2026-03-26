@@ -82,18 +82,26 @@ function setupIPC(win) {
     // Wire up events (remove old listeners first to avoid duplicates)
     bridge.removeAllListeners()
 
+    let assistantBuffer = ''
+
     bridge.on('chunk', (data) => {
       if (win.isDestroyed()) return
+      if (data.type === 'text') assistantBuffer += data.text
       win.webContents.send('chat:chunk', data)
     })
 
     bridge.on('end', (data) => {
       if (win.isDestroyed()) return
+      if (assistantBuffer.trim()) {
+        db.addMessage(conversationId, 'assistant', assistantBuffer)
+        assistantBuffer = ''
+      }
       win.webContents.send('chat:end', data)
     })
 
     bridge.on('error', (data) => {
       if (win.isDestroyed()) return
+      assistantBuffer = ''
       win.webContents.send('chat:error', data)
       win.webContents.send('chat:end', { conversationId: data.conversationId })
     })
@@ -150,6 +158,12 @@ function setupIPC(win) {
 
     const enrichedMessage = prefix ? prefix + resolvedMessage : resolvedMessage
     bridge.send(enrichedMessage, conversationId)
+    return { ok: true }
+  })
+
+  ipcMain.handle('chat:resetSession', (_, conversationId) => {
+    const bridge = bridges.get(conversationId)
+    if (bridge) bridge.resetSession()
     return { ok: true }
   })
 

@@ -16,7 +16,7 @@ export default function App() {
   const { project, fileTree, openProject } = useProject()
   const [activeConversationId, setActiveConversationId] = useState(null)
   const { conversations, createConversation, deleteConversation } = useConversations(project?.id)
-  const { messages, sendMessage, stopMessage, isStreaming, terminalLines, lastCommand, activeFile } = useChat(
+  const { messages, sendMessage, stopMessage, clearMessages, resetSession, isStreaming, terminalLines, lastCommand, activeFile } = useChat(
     activeConversationId,
     project
   )
@@ -83,6 +83,8 @@ export default function App() {
           <InputBar
             onSend={(msg) => sendMessage(msg)}
             onStop={stopMessage}
+            onClear={clearMessages}
+            onReset={resetSession}
             isStreaming={isStreaming}
             disabled={!activeConversationId}
             fileTree={fileTree}

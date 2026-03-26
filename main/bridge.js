@@ -13,6 +13,8 @@ class ClaudeBridge extends EventEmitter {
   send(message, conversationId) {
     this.stop()
 
+    this._streamingReceived = false
+
     const args = [
       '--print',
       '--output-format', 'stream-json',
@@ -82,13 +84,18 @@ class ClaudeBridge extends EventEmitter {
         break
 
       case 'assistant': {
-        const blocks = event.message?.content || []
-        for (const block of blocks) {
-          if (block.type === 'text' && block.text) {
-            this.emit('chunk', { conversationId, type: 'text', text: block.text })
-          }
-          if (block.type === 'tool_use') {
-            this.emit('tool_use', { conversationId, id: block.id, name: block.name, input: block.input || {} })
+        // Only emit from assistant event if no streaming content was received
+        // (with --verbose, content_block_delta fires first, then assistant fires
+        //  the complete message — emitting both would double the text)
+        if (!this._streamingReceived) {
+          const blocks = event.message?.content || []
+          for (const block of blocks) {
+            if (block.type === 'text' && block.text) {
+              this.emit('chunk', { conversationId, type: 'text', text: block.text })
+            }
+            if (block.type === 'tool_use') {
+              this.emit('tool_use', { conversationId, id: block.id, name: block.name, input: block.input || {} })
+            }
           }
         }
         break
@@ -96,6 +103,7 @@ class ClaudeBridge extends EventEmitter {
 
       case 'content_block_delta':
         if (event.delta?.type === 'text_delta' && event.delta.text) {
+          this._streamingReceived = true
           this.emit('chunk', { conversationId, type: 'text', text: event.delta.text })
         }
         break

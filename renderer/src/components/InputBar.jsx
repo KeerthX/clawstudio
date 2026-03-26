@@ -1,19 +1,22 @@
 import { useState, useRef, useEffect } from 'react'
 
-const MODES = [
-  { id: 'write', label: 'Write' },
-  { id: 'learn', label: '⟨/⟩ Learn' },
-  { id: 'code', label: 'Code' },
-  { id: 'life', label: '♡ Life stuff' },
-  { id: 'claude', label: '✦ Claude\'s choice' },
+const SLASH_COMMANDS = [
+  { id: 'clear', label: '/clear', description: 'Clear the conversation view' },
+  { id: 'reset', label: '/reset', description: 'Reset Claude session (fresh context)' },
+  { id: 'mcp', label: '/mcp', description: 'List connected MCP servers' },
+  { id: 'help', label: '/help', description: 'Show available commands' },
+  { id: 'compact', label: '/compact', description: 'Compact conversation with summary' },
+  { id: 'review', label: '/review', description: 'Review recent changes' },
 ]
 
-export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTree = [] }) {
+
+export default function InputBar({ onSend, onStop, onClear, onReset, isStreaming, disabled, fileTree = [] }) {
   const [value, setValue] = useState('')
-  const [activeMode, setActiveMode] = useState('write')
-  const [mentionSearch, setMentionSearch] = useState(null) // null | string
+  const [mentionSearch, setMentionSearch] = useState(null)
   const [mentionFiles, setMentionFiles] = useState([])
   const [mentionIndex, setMentionIndex] = useState(0)
+  const [slashSearch, setSlashSearch] = useState(null) // null | string
+  const [slashIndex, setSlashIndex] = useState(0)
   const [attachedFiles, setAttachedFiles] = useState([]) // [{ name, path }]
   const textareaRef = useRef(null)
 
@@ -28,9 +31,26 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
   // Flatten file tree for @ search
   const allFiles = flattenTree(fileTree)
 
+  const filteredSlashCommands = slashSearch !== null
+    ? SLASH_COMMANDS.filter(c => c.id.startsWith(slashSearch))
+    : []
+
   const handleChange = (e) => {
     const val = e.target.value
     setValue(val)
+
+    // Detect / command (only at start of input)
+    if (val.startsWith('/')) {
+      const slashMatch = val.match(/^\/(\w*)$/)
+      if (slashMatch) {
+        const search = slashMatch[1].toLowerCase()
+        setSlashSearch(search)
+        setSlashIndex(0)
+        setMentionSearch(null)
+        return
+      }
+    }
+    setSlashSearch(null)
 
     // Detect @ mention
     const cursor = e.target.selectionStart
@@ -44,6 +64,22 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
     } else {
       setMentionSearch(null)
     }
+  }
+
+  const selectSlashCommand = (cmd) => {
+    setSlashSearch(null)
+    setValue('')
+    if (cmd.id === 'clear') {
+      onClear?.()
+    } else if (cmd.id === 'reset') {
+      onReset?.()
+    } else if (cmd.id === 'help') {
+      onSend?.('/help')
+    } else {
+      // Pass through to Claude
+      onSend?.('/' + cmd.id)
+    }
+    textareaRef.current?.focus()
   }
 
   const selectMention = (file) => {
@@ -64,8 +100,16 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
     if (!value.trim() && attachedFiles.length === 0) return
     if (disabled) return
 
+    // Handle slash commands typed manually (e.g. user typed "/clear" and hit enter)
+    const trimmed = value.trim()
+    if (trimmed.startsWith('/') && !trimmed.includes(' ') && !trimmed.includes('\n')) {
+      const cmdId = trimmed.slice(1).toLowerCase()
+      const cmd = SLASH_COMMANDS.find(c => c.id === cmdId)
+      if (cmd) { selectSlashCommand(cmd); return }
+    }
+
     // Build message with attached file references
-    let msg = value.trim()
+    let msg = trimmed
     if (attachedFiles.length > 0) {
       const refs = attachedFiles.map(f => `@${f.path}`).join(' ')
       msg = refs + (msg ? '\n\n' + msg : '')
@@ -77,6 +121,12 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
   }
 
   const handleKeyDown = (e) => {
+    if (slashSearch !== null && filteredSlashCommands.length > 0) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSlashIndex(i => Math.min(i + 1, filteredSlashCommands.length - 1)) }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSlashIndex(i => Math.max(i - 1, 0)) }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); selectSlashCommand(filteredSlashCommands[slashIndex]); return }
+      if (e.key === 'Escape') { setSlashSearch(null); return }
+    }
     if (mentionSearch !== null) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setMentionIndex(i => Math.min(i + 1, mentionFiles.length - 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setMentionIndex(i => Math.max(i - 1, 0)) }
@@ -92,6 +142,23 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
   return (
     <div className="px-[max(24px,calc(50%-384px))] pb-6 flex-shrink-0">
       <div className="relative">
+        {/* / slash command dropdown */}
+        {slashSearch !== null && filteredSlashCommands.length > 0 && (
+          <div className="absolute bottom-full mb-1 left-0 w-80 bg-studio-surface border border-studio-border rounded-lg shadow-xl overflow-hidden z-50">
+            <div className="px-3 py-1.5 border-b border-studio-border text-[10px] text-studio-muted uppercase tracking-wide">Commands</div>
+            {filteredSlashCommands.map((cmd, i) => (
+              <div
+                key={cmd.id}
+                onMouseDown={() => selectSlashCommand(cmd)}
+                className={`flex items-center gap-3 px-3 py-2 cursor-pointer text-[12px] ${i === slashIndex ? 'bg-studio-orange/10 text-studio-orange' : 'text-studio-dim hover:bg-white/5'}`}
+              >
+                <span className="font-mono text-studio-orange w-24 flex-shrink-0">{cmd.label}</span>
+                <span className="text-studio-muted text-[11px]">{cmd.description}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* @ mention dropdown */}
         {mentionSearch !== null && mentionFiles.length > 0 && (
           <div className="absolute bottom-full mb-1 left-0 w-72 bg-studio-surface border border-studio-border rounded-lg shadow-xl overflow-hidden z-50">
@@ -136,7 +203,7 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
               value={value}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              placeholder={disabled ? 'Open a project to start' : 'Ask Claude — type @ to reference a file'}
+              placeholder={disabled ? 'Open a project to start' : 'Ask Claude — @ for files, / for commands'}
               disabled={disabled}
               rows={1}
               className="flex-1 bg-transparent text-[15px] text-studio-text placeholder-studio-muted outline-none pt-1 pb-1 leading-[22px]"
@@ -162,15 +229,16 @@ export default function InputBar({ onSend, onStop, isStreaming, disabled, fileTr
             </button>
           </div>
 
-          {/* Mode pills */}
+          {/* Quick action pills */}
           <div className="flex items-center gap-1.5 px-3 pb-2.5 mt-1 flex-wrap">
-            {MODES.map(mode => (
+            {SLASH_COMMANDS.slice(0, 4).map(cmd => (
               <button
-                key={mode.id}
-                onClick={() => setActiveMode(mode.id)}
-                className={`btn-pill text-[11.5px] ${activeMode === mode.id ? 'border-studio-orange text-studio-orange' : ''}`}
+                key={cmd.id}
+                onMouseDown={(e) => { e.preventDefault(); selectSlashCommand(cmd) }}
+                className="btn-pill text-[11.5px] hover:border-studio-orange hover:text-studio-orange transition-colors"
+                title={cmd.description}
               >
-                {mode.label}
+                {cmd.label}
               </button>
             ))}
           </div>
